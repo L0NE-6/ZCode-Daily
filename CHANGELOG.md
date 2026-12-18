@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.1.2（2026-12-18）
+
+- 任务中心补全：领取套餐之外新增奖励任务（邀请任务）进度查询 `GET /api/v1/incentive/referral/summary`，在领取结果后追加任务完成度 / 奖励发放 / 进行中奖励摘要。
+- 新增可选邀请绑定 `POST /api/v1/incentive/referral/bind-code`：配置 `ZCODE_INVITE_CODE` 且账号尚未绑定邀请时自动完成邀请任务；失败只追加说明，不影响已确认的套餐领取。
+- 奖励任务查询失败不阻断领取；`--preview` 只读预览模式跳过奖励任务与邀请绑定。
+- 新增 `tests/test_zcode_incentive.py`（解析、查询头、失败中性、邀请绑定、领取包装器），国内版与国际版共用同一实现。
+- 全套 `47` 项 pytest、`90` subtests 通过。
+
 ## v1.1.1（2026-11-10）
 
 - 国内版、国际版与登录工具全部启用 requests 默认 TLS 证书校验，移除 7 处 `verify=False`。

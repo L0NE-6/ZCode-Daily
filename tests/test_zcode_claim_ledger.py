@@ -89,6 +89,7 @@ def run_claim(module, account_data, preview_payload, claim_payload=None):
 
     with mock.patch.dict(module.os.environ, {"ZCODE_PLAN_ID": "", "ZCODE_MARKETING_RECHECK": "0"}), \
             mock.patch.object(module, "report_activation", return_value=(False, "test")), \
+            mock.patch.object(module, "query_incentive_summary", return_value={"ok": False, "active": False, "tasks": [], "rewards": [], "bound": False, "error": "test"}), \
             mock.patch.object(module, "preview", return_value=FakeResponse(preview_payload)), \
             mock.patch.object(
                 module,

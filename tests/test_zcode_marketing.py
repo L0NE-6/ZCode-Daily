@@ -175,6 +175,7 @@ class MarketingProtocolTests(unittest.TestCase):
         with mock.patch.dict(module.os.environ, environment, clear=True), \
                 mock.patch.object(module, "CLAIM_LEDGER_STORE", str(self.claim_path(module))), \
                 mock.patch.object(module, "report_activation", return_value=(False, "test")), \
+                mock.patch.object(module, "query_incentive_summary", return_value={"ok": False, "active": False, "tasks": [], "rewards": [], "bound": False, "error": "test"}), \
                 mock.patch.object(module, "query_billing_plans", return_value=billing) as billing_query, \
                 mock.patch.object(module, "query_marketing_plans", return_value=marketing) as marketing_query, \
                 mock.patch.object(module, "claim", side_effect=fake_claim), \

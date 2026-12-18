@@ -69,6 +69,9 @@ EVENT_REPORT_PATH = "/api/v1/event/report"
 CLAIM_PATH = "/api/v1/zcode-plan/billing/claim"
 MARKETING_QUERY_PATH = "/api/v1/marketing/touch"
 MARKETING_ACTION_PATH = "/api/v1/marketing/touch/action"
+INCENTIVE_SUMMARY_PATH = "/api/v1/incentive/referral/summary"
+INCENTIVE_BIND_PATH = "/api/v1/incentive/referral/bind-code"
+INCENTIVE_LANGUAGE = "zh-CN"
 DEFAULT_APP_VERSION = "3.18.0"
 MARKETING_MIN_APP_VERSION = "3.17.1"
 MARKETING_MAX_DEPTH = 12
@@ -970,6 +973,146 @@ def finalize_marketing_claim(account, plan):
     return "；" + "；".join(notes) if notes else ""
 
 
+def _incentive_headers(jwt, device_mid):
+    headers = {
+        "Accept": "application/json",
+        "X-Client-Language": INCENTIVE_LANGUAGE,
+    }
+    if jwt:
+        headers["Authorization"] = "Bearer %s" % jwt
+    if device_mid:
+        headers["X-Device-Mid"] = device_mid
+    return headers
+
+
+def parse_incentive_summary(payload):
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        return None
+    gameplay = data.get("gameplay") if isinstance(data.get("gameplay"), dict) else {}
+    tasks = []
+    rewards = []
+    bound = False
+    for role in ("invitee", "inviter"):
+        section = data.get(role) if isinstance(data.get(role), dict) else {}
+        if section.get("visible") is False:
+            continue
+        if role == "invitee" and isinstance(section.get("inviter"), dict) and section["inviter"]:
+            bound = True
+        for task in section.get("tasks") or []:
+            if not isinstance(task, dict):
+                continue
+            key = _safe_identifier(task.get("key"))
+            completed = bool(task.get("completed"))
+            if role == "invitee" and key == "referral_bind_code" and completed:
+                bound = True
+            tasks.append({"role": role, "key": key, "completed": completed})
+        for reward in section.get("rewards") or []:
+            if not isinstance(reward, dict):
+                continue
+            progress = reward.get("progress") if isinstance(reward.get("progress"), dict) else {}
+            rewards.append({
+                "role": role,
+                "title": first_text(reward.get("title"), reward.get("reward_type")),
+                "reward_type": _safe_identifier(reward.get("reward_type")),
+                "state": _safe_identifier(reward.get("state")),
+                "rule": _safe_identifier(reward.get("rule")),
+                "current": _int_value(progress.get("current", reward.get("current"))) or 0,
+                "target": _int_value(progress.get("target", reward.get("target"))) or 0,
+                "issued": _int_value(reward.get("issued")) or 0,
+            })
+    return {
+        "active": first_text(gameplay.get("status")) == "online",
+        "ends_at": gameplay.get("ends_at"),
+        "tasks": tasks,
+        "rewards": rewards,
+        "bound": bound,
+    }
+
+
+def query_incentive_summary(jwt, device_mid):
+    empty = {"ok": False, "active": False, "tasks": [], "rewards": [], "bound": False, "error": ""}
+    try:
+        response = request(
+            "GET",
+            ORIGIN + INCENTIVE_SUMMARY_PATH,
+            headers=_incentive_headers(jwt, device_mid),
+            timeout=15,
+            retries=1,
+        )
+    except Exception as error:
+        return dict(empty, error="奖励任务查询失败: %s" % error)
+    if _response_too_large(response):
+        return dict(empty, error="奖励任务查询失败: 响应超过大小上限")
+    payload = json_of(response)
+    code = _payload_code(payload)
+    if response.status_code != 200 or code != 0 or (isinstance(payload, dict) and payload.get("success") is False):
+        return dict(empty, error="奖励任务查询失败: %s" % _payload_error(payload, response.status_code))
+    parsed = parse_incentive_summary(payload)
+    if parsed is None:
+        return dict(empty, error="奖励任务查询失败: 响应缺少 data")
+    parsed["ok"] = True
+    parsed["error"] = ""
+    return parsed
+
+
+def incentive_summary_text(summary):
+    if not isinstance(summary, dict) or not summary.get("ok"):
+        return ""
+    tasks = summary.get("tasks") or []
+    rewards = summary.get("rewards") or []
+    parts = ["奖励任务进行中" if summary.get("active") else "奖励活动未开启"]
+    if tasks:
+        done = sum(1 for item in tasks if item.get("completed"))
+        parts.append("任务 %d/%d 完成" % (done, len(tasks)))
+    if rewards:
+        issued = sum(1 for item in rewards if item.get("issued"))
+        parts.append("奖励 %d/%d 已发放" % (issued, len(rewards)))
+    in_progress = [item for item in rewards if item.get("state") == "in_progress"]
+    if in_progress:
+        titles = [first_text(item.get("title"), item.get("reward_type")) for item in in_progress[:3]]
+        titles = [title for title in titles if title]
+        if titles:
+            parts.append("进行中: %s" % "、".join(titles))
+    return "；".join(parts)
+
+
+def bind_invite_code(jwt, device_mid, code, captcha=""):
+    code = _safe_identifier(code)
+    if not code:
+        return False, "邀请码无效"
+    headers = _incentive_headers(jwt, device_mid)
+    headers["Content-Type"] = "application/json"
+    if captcha:
+        headers["X-Aliyun-Captcha-Verify-Param"] = captcha
+        headers["X-Aliyun-Captcha-Verify-Region"] = "cn"
+    try:
+        response = request(
+            "POST",
+            ORIGIN + INCENTIVE_BIND_PATH,
+            headers=headers,
+            body={"invite_code": code},
+            timeout=15,
+            retries=1,
+        )
+    except Exception as error:
+        return False, "邀请绑定失败: %s" % error
+    payload = json_of(response)
+    code_value = _payload_code(payload)
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if response.status_code == 200 and code_value == 0 and isinstance(data, dict) and data.get("bound") is True:
+        return True, "已绑定邀请码"
+    return False, "邀请绑定失败: %s" % _payload_error(payload, response.status_code)
+
+
+def maybe_bind_invite_code(account, summary):
+    code = os.environ.get("ZCODE_INVITE_CODE", "").strip()
+    if not code or not isinstance(summary, dict) or not summary.get("ok") or summary.get("bound"):
+        return ""
+    ok, note = bind_invite_code(account["jwt"], account["device_mid"], code, account.get("captcha", ""))
+    return "；" + note
+
+
 def _best_plan(plans):
     best = None
     for plan in plans:
@@ -1035,7 +1178,7 @@ def _finish_already_claimed(account, plan, claim_record, now, warning):
     return True, claim_status_message(claim_record, now) + marketing_note + warning
 
 
-def do_claim(account):
+def _do_claim(account):
     now = beijing_now()
     ledger = load_claim_ledger()
     account_hash = stable_account_hash(account)
@@ -1150,6 +1293,20 @@ def do_claim(account):
     if code == 3001:
         label += "；检查 device_mid 与客户端版本；若带验证码，确认参数未过期"
     return False, "领取未成功: %s（code=%s）%s" % (label, code, warning)
+
+
+def do_claim(account):
+    success, message = _do_claim(account)
+    if PREVIEW_ONLY or os.environ.get("ZCODE_INCENTIVE", "1").strip() == "0":
+        return success, message
+    summary = query_incentive_summary(account["jwt"], account["device_mid"])
+    note = incentive_summary_text(summary)
+    if note:
+        message = "%s；%s" % (message, note)
+    bind_note = maybe_bind_invite_code(account, summary)
+    if bind_note:
+        message += bind_note
+    return success, message
 
 
 # ---------- 推送 ----------

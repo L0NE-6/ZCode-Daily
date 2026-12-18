@@ -6,13 +6,13 @@
 
 **读取 ZCode 国内版与国际版可领套餐，按优先级领取并回显有效期**
 
-> 当前版本：**v1.1.1**（2026-11-10） · 认证方式：JWT + device_mid + 可选验证码参数
+> 当前版本：**v1.1.2**（2026-12-18） · 认证方式：JWT + device_mid + 可选验证码参数 · 套餐领取 + 奖励任务中心
 
 **[简体中文](README.md)** · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
 双区域 · 套餐预览 · 优先级领取 · 营销活动 · 账本去重 · 青龙 · Actions
 
-<img src="https://img.shields.io/badge/Version-v1.1.1-2ea44f?style=for-the-badge&logo=github" alt="Version v1.1.1" />
+<img src="https://img.shields.io/badge/Version-v1.1.2-2ea44f?style=for-the-badge&logo=github" alt="Version v1.1.2" />
 <img src="https://img.shields.io/github/stars/L0NE-6/ZCode-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" alt="Stars" />
 <img src="https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.8+" />
 <img src="https://img.shields.io/badge/Qinglong-ready-4EAA25?style=for-the-badge" alt="Qinglong" />
@@ -71,6 +71,7 @@
 - 🧭 **默认客户端版本更新**：当前默认 `app_version=3.18.0`；marketing/touch 最低需要 `3.17.1`，仍可用 `ZCODE_APP_VERSION` 覆盖。
 - 📣 **激活事件补报**：领取前上报 `app_launch` / `app_daily_active`，失败只记日志，不阻断领取。
 - 🧾 **状态语义完整**：`1003` 已领取按成功，`1005` 显示服务端结束时间，`3001` / `3007` 分别提示设备与验证码问题。
+- 🎯 **奖励任务中心**：领取后查询 `GET /api/v1/incentive/referral/summary`，汇总新用户任务、邀请任务完成度与奖励发放状态；配置 `ZCODE_INVITE_CODE` 时可自动完成邀请绑定（`POST /api/v1/incentive/referral/bind-code`）。
 - 📒 **领取台账去重**：按账号与活动期合并服务端预览和已确认领取事实，保留 90 天；身份变化时隔离旧记录。
 - 🕐 **固定北京时间**：日志与套餐时间统一按 UTC+8 展示，不跟随宿主机时区。
 
@@ -231,6 +232,8 @@ python zcode_login.py --no-verify
 | `ZCODE_CAPTCHA_PARAM` | 验证码参数 | 为未单独填写验证码的账号提供全局值 |
 | `ZCODE_ACTIVATION` | `1` / `0` | 领取前补报激活事件，默认 `1` |
 | `ZCODE_MARKETING_RECHECK` | `1` / `0` | 领取后复查营销活动位，默认 `1` |
+| `ZCODE_INVITE_CODE` | 8 位邀请码 | 可选：账号尚未绑定邀请时自动完成 `referral_bind_code` 任务 |
+| `ZCODE_INCENTIVE` | `1` / `0` | 领取后查询奖励任务中心，默认 `1` |
 | `PUSHPLUS_TOKEN` / `BARK_URL` | Token / URL | 可选推送 |
 | `WECOM_WEBHOOK` / `DINGTALK_WEBHOOK` / `DINGTALK_SECRET` | Webhook / 加签密钥 | 可选推送 |
 | `QL_URL` / `QL_TOKEN` | 面板地址 / 旧版面板 Token | 可选青龙通知 |
@@ -248,6 +251,7 @@ python zcode_login.py --no-verify
 - 营销来源：脚本查询 `GET /api/v1/marketing/touch?seq=0`，递归收集 `claim_zcode_plan` 和嵌套 `zcode_plan`，受深度、节点数、活动条数和响应大小限制。
 - confirm 回执：仅对带 `campaign_ids` 的 marketing 套餐发送 `POST /api/v1/marketing/touch/action`。回执失败会记录在结果中，但不会把已成功的 claim 或 `1003` 改判失败。
 - captcha：领取仍可能需要 `X-Aliyun-Captcha-Verify-Param`。返回 `3007` 时补充账号行第四段或 `ZCODE_CAPTCHA_PARAM`；脚本不会自行伪造验证码。
+- 奖励任务中心：`GET /api/v1/incentive/referral/summary` 只读查询，返回 `invitee` / `inviter` 两边的 `tasks`（`key` / `completed`）与 `rewards`（`state` / `progress` / `issued`）；查询失败只忽略，不影响已确认的领取结果。`ZCODE_INVITE_CODE` 仅在该查询显示尚未绑定邀请时发送一次 `bind-code`。
 
 ---
 
