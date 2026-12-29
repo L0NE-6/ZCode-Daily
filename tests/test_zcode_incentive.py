@@ -193,6 +193,7 @@ class ClaimWrapperTests(unittest.TestCase):
                         },
                     ) as summary_mock, \
                     mock.patch.object(module, "bind_invite_code", return_value=(True, "已绑定邀请码")) as bind_mock, \
+                    mock.patch.object(module, "query_balance", return_value=None), \
                     mock.patch.dict(module.os.environ, {"ZCODE_INVITE_CODE": "ABCD2345"}, clear=False), \
                     mock.patch.object(module, "PREVIEW_ONLY", False):
                 ok, message = module.do_claim(account())
@@ -208,6 +209,7 @@ class ClaimWrapperTests(unittest.TestCase):
             with self.subTest(region=module.REGION), \
                     mock.patch.object(module, "_do_claim", return_value=(False, "当前无新套餐")), \
                     mock.patch.object(module, "query_incentive_summary", return_value={"ok": False, "error": "boom"}), \
+                    mock.patch.object(module, "query_balance", return_value=None), \
                     mock.patch.dict(module.os.environ, {"ZCODE_INVITE_CODE": ""}, clear=False), \
                     mock.patch.object(module, "PREVIEW_ONLY", False):
                 ok, message = module.do_claim(account())

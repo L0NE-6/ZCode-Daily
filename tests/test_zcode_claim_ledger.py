@@ -96,6 +96,7 @@ def run_claim(module, account_data, preview_payload, claim_payload=None):
                 "query_marketing_plans",
                 return_value=module._source_result(True, plans=[]),
             ), \
+            mock.patch.object(module, "query_balance", return_value=None), \
             mock.patch.object(module, "claim", side_effect=fake_claim):
         result = module.do_claim(account_data)
     return result, claim_calls

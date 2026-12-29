@@ -6,13 +6,13 @@
 
 **读取 ZCode 国内版与国际版可领套餐，按优先级领取并回显有效期**
 
-> 当前版本：**v1.1.2**（2026-12-18） · 认证方式：JWT + device_mid + 可选验证码参数 · 套餐领取 + 奖励任务中心
+> 当前版本：**v1.1.3**（2026-12-29） · 默认客户端版本 4.2.0 · 套餐领取 + 奖励任务中心 + 余额查询
 
 **[简体中文](README.md)** · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
 双区域 · 套餐预览 · 优先级领取 · 营销活动 · 账本去重 · 青龙 · Actions
 
-<img src="https://img.shields.io/badge/Version-v1.1.2-2ea44f?style=for-the-badge&logo=github" alt="Version v1.1.2" />
+<img src="https://img.shields.io/badge/Version-v1.1.3-2ea44f?style=for-the-badge&logo=github" alt="Version v1.1.3" />
 <img src="https://img.shields.io/github/stars/L0NE-6/ZCode-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" alt="Stars" />
 <img src="https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.8+" />
 <img src="https://img.shields.io/badge/Qinglong-ready-4EAA25?style=for-the-badge" alt="Qinglong" />
@@ -68,7 +68,8 @@
 - 🎁 **双来源按优先级选套餐**：独立读取 billing 与 marketing，按 `plan_id` 合并去重后使用 `priority` 选择，同优先级保留先出现者。
 - 🌍 **国内 / 国际分流**：两个脚本分别使用 bigmodel 与 z.ai 账号体系，Token 不通用。
 - 🔐 **网页授权登录**：命令行 OAuth 轮询，无需在脚本里输入验证码登录账号。
-- 🧭 **默认客户端版本更新**：当前默认 `app_version=3.18.0`；marketing/touch 最低需要 `3.17.1`，仍可用 `ZCODE_APP_VERSION` 覆盖。
+- 🧭 **默认客户端版本更新**：当前默认 `app_version=4.2.0`；marketing/touch 最低需要 `3.17.1`（低于 `3.18.2` 时投放为空），仍可用 `ZCODE_APP_VERSION` 覆盖。
+- 💰 **余额查询**：领取后只读查询 `GET /api/v1/zcode-plan/billing/balance`，汇总进行中套餐的 `remaining_units` 并写入报告；查询失败不影响领取。
 - 📣 **激活事件补报**：领取前上报 `app_launch` / `app_daily_active`，失败只记日志，不阻断领取。
 - 🧾 **状态语义完整**：`1003` 已领取按成功，`1005` 显示服务端结束时间，`3001` / `3007` 分别提示设备与验证码问题。
 - 🎯 **奖励任务中心**：领取后查询 `GET /api/v1/incentive/referral/summary`，汇总新用户任务、邀请任务完成度与奖励发放状态；配置 `ZCODE_INVITE_CODE` 时可自动完成邀请绑定（`POST /api/v1/incentive/referral/bind-code`）。
@@ -129,7 +130,7 @@ POST /api/v1/marketing/touch/action
 | `ZCODE_CN_TOKENS` | 国内版 | `备注|jwt|device_mid|captcha_param` |
 | `ZCODE_INTL_TOKENS` | 国际版 | `备注|jwt|device_mid|captcha_param` |
 | `ZCODE_PLAN_ID` | 否 | 强制指定套餐 |
-| `ZCODE_APP_VERSION` | 否 | 默认 `3.18.0` |
+| `ZCODE_APP_VERSION` | 否 | 默认 `4.2.0` |
 | `ZCODE_CAPTCHA_PARAM` | 否 | 全局验证码参数 |
 
 验证码参数不会自动求解，缺失时按 `3007` 明确报告。
@@ -168,7 +169,7 @@ python zcode_login.py --no-verify
 不能。bigmodel 与 z.ai 是不同账号体系，请分别登录并填写对应变量。
 
 **为什么套餐列表为空？**
-活动可能未开始或已结束、账号无资格，或客户端版本低于门槛。当前默认版本为 `3.18.0`，marketing/touch 需要 `3.17.1+`，必要时用 `ZCODE_APP_VERSION` 覆盖。脚本会同时查询 billing 与 marketing，并合并本地领取台账；没有任一来源命中时仍按实际查询结果报告。
+活动可能未开始或已结束、账号无资格，或客户端版本低于门槛。当前默认版本为 `4.2.0`，marketing/touch 需要 `3.17.1+`（`< 3.18.2` 投放为空），必要时用 `ZCODE_APP_VERSION` 覆盖。脚本会同时查询 billing 与 marketing，并合并本地领取台账；没有任一来源命中时仍按实际查询结果报告。
 
 **`1003` 是失败吗？**
 不是。它表示本期已经领取过，脚本按成功状态报告。
@@ -228,7 +229,7 @@ python zcode_login.py --no-verify
 | `ZCODE_CN_TOKENS` | `jwt\|device_mid` / `备注\|jwt\|device_mid` / `备注\|jwt\|device_mid\|captcha` | 国内版账号 |
 | `ZCODE_INTL_TOKENS` | 同上 | 国际版账号 |
 | `ZCODE_PLAN_ID` | 套餐 ID | 强制领取指定套餐 |
-| `ZCODE_APP_VERSION` | 版本号 | 覆盖默认客户端版本，默认 `3.18.0`；marketing/touch 需要 `3.17.1+` |
+| `ZCODE_APP_VERSION` | 版本号 | 覆盖默认客户端版本，默认 `4.2.0`；marketing/touch 需要 `3.17.1+` |
 | `ZCODE_CAPTCHA_PARAM` | 验证码参数 | 为未单独填写验证码的账号提供全局值 |
 | `ZCODE_ACTIVATION` | `1` / `0` | 领取前补报激活事件，默认 `1` |
 | `ZCODE_MARKETING_RECHECK` | `1` / `0` | 领取后复查营销活动位，默认 `1` |
@@ -246,7 +247,7 @@ python zcode_login.py --no-verify
 
 #### ADVANCED 环境变量与行为
 
-- `ZCODE_APP_VERSION`：默认 `3.18.0`。`marketing/touch` 在 `3.16.x` 实测返回 0 条，`3.17.1+` 才下发营销套餐；低于 `3.17.1` 时脚本会明确跳过营销来源，billing 仍独立查询。
+- `ZCODE_APP_VERSION`：默认 `4.2.0`。`marketing/touch` 在 `3.16.x` 实测返回 0 条，`3.17.1+` 才下发营销套餐，低于 `3.18.2` 时投放为空；低于 `3.17.1` 时脚本会明确跳过营销来源，billing 仍独立查询。
 - `ZCODE_MARKETING_RECHECK`：默认 `1`。领取后再次查询 marketing，活动位从 `deliveries` 消失会记为正向证据；该结果只作补充，不替代 claim 返回的领取对象。
 - 营销来源：脚本查询 `GET /api/v1/marketing/touch?seq=0`，递归收集 `claim_zcode_plan` 和嵌套 `zcode_plan`，受深度、节点数、活动条数和响应大小限制。
 - confirm 回执：仅对带 `campaign_ids` 的 marketing 套餐发送 `POST /api/v1/marketing/touch/action`。回执失败会记录在结果中，但不会把已成功的 claim 或 `1003` 改判失败。

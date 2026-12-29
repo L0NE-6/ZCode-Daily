@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.1.3（2026-12-29）
+
+- 默认客户端版本 `app_version` 由 `3.18.0` 提升到 `4.2.0`（国内版 / 国际版同步）：`marketing/touch` 在低于 `3.18.2` 时投放为空，新客户端门槛为 4.x；仍可用 `ZCODE_APP_VERSION` 覆盖。
+- 领取请求带验证码时补充 `X-Aliyun-Captcha-Verify-Region: cn` 头，与验证码参数成对下发（邀请绑定已有同样处理）。
+- 新增只读余额查询 `GET /api/v1/zcode-plan/billing/balance?app_version=&platform=`：汇总进行中套餐未过期 bucket 的 `remaining_units`，领取报告追加「余额：…（套餐名）」；企业版 / 查询失败不影响领取结果。
+- 新增 `tests/test_zcode_balance.py`（默认版本、验证码 region 头、余额解析与展示、错误容错），全套 `56` 项 pytest、`90` subtests 通过。
+
 ## v1.1.2（2026-12-18）
 
 - 任务中心补全：领取套餐之外新增奖励任务（邀请任务）进度查询 `GET /api/v1/incentive/referral/summary`，在领取结果后追加任务完成度 / 奖励发放 / 进行中奖励摘要。

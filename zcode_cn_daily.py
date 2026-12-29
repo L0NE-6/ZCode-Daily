@@ -31,7 +31,7 @@
      device_mid 留空会自动生成固定 UUID 存到 zcode_cn_devices.json
      已确认领取记录存到 zcode_cn_claim_ledger.json，仅保留 90 天
    ZCODE_PLAN_ID       【可选】强制领取指定 plan_id
-   ZCODE_APP_VERSION   【可选】客户端版本，默认 3.18.0；marketing/touch 需要 3.17.1+
+   ZCODE_APP_VERSION   【可选】客户端版本，默认 4.2.0；marketing/touch 需要 3.17.1+（< 3.18.2 投放为空）
    ZCODE_MARKETING_RECHECK 【可选】领取后复查营销活动位，默认 1
    ZCODE_CAPTCHA_PARAM 【可选】全局验证码参数（会覆盖未填写 captcha 的账号）
 
@@ -72,7 +72,7 @@ MARKETING_ACTION_PATH = "/api/v1/marketing/touch/action"
 INCENTIVE_SUMMARY_PATH = "/api/v1/incentive/referral/summary"
 INCENTIVE_BIND_PATH = "/api/v1/incentive/referral/bind-code"
 INCENTIVE_LANGUAGE = "zh-CN"
-DEFAULT_APP_VERSION = "3.18.0"
+DEFAULT_APP_VERSION = "4.2.0"
 MARKETING_MIN_APP_VERSION = "3.17.1"
 MARKETING_MAX_DEPTH = 12
 MARKETING_MAX_NODES = 4096
@@ -535,6 +535,7 @@ def claim(jwt, plan_id, device_mid, captcha):
     }
     if captcha:
         headers["X-Aliyun-Captcha-Verify-Param"] = captcha
+        headers["X-Aliyun-Captcha-Verify-Region"] = "cn"
     if device_mid:
         headers["X-Device-Mid"] = device_mid
     return request("POST", ORIGIN + CLAIM_PATH, headers=headers, body={"plan_id": plan_id})
@@ -1113,6 +1114,98 @@ def maybe_bind_invite_code(account, summary):
     return "；" + note
 
 
+
+BALANCE_PATH = "/api/v1/zcode-plan/billing/balance"
+
+
+def parse_balance(payload):
+    """解析 /api/v1/zcode-plan/billing/balance 的 data，返回展示用摘要（只读）。"""
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        return None
+    if str(data.get("displayMode") or "").strip().lower() == "enterprise":
+        return {"enterprise": True, "remaining": 0.0, "plans": [], "buckets": 0}
+    now = _int_value(data.get("server_time")) or int(time.time())
+    plans = data.get("plans") if isinstance(data.get("plans"), list) else []
+    active = {}
+    for plan in plans:
+        if not isinstance(plan, dict):
+            continue
+        status = str(plan.get("status") or "").strip().lower()
+        end = _int_value(plan.get("ends_at"))
+        start = _int_value(plan.get("starts_at"))
+        if status != "active":
+            continue
+        if end is not None and end <= now:
+            continue
+        if start is not None and start > now:
+            continue
+        key = (str(plan.get("user_plan_id") or ""), str(plan.get("plan_id") or ""))
+        active[key] = str(plan.get("name") or "Start Plan").strip() or "Start Plan"
+    balances = data.get("balances") if isinstance(data.get("balances"), list) else []
+    remaining = 0.0
+    count = 0
+    for bucket in balances:
+        if not isinstance(bucket, dict):
+            continue
+        expires = _int_value(bucket.get("expires_at"))
+        if expires is not None and expires <= now:
+            continue
+        key = (str(bucket.get("user_plan_id") or ""), str(bucket.get("plan_id") or ""))
+        if active and key not in active:
+            continue
+        try:
+            value = float(bucket.get("remaining_units") or 0)
+        except (TypeError, ValueError):
+            value = 0.0
+        remaining += value
+        count += 1
+    names = []
+    for name in active.values():
+        if name not in names:
+            names.append(name)
+    return {"enterprise": False, "remaining": remaining, "plans": names, "buckets": count}
+
+
+def query_balance(jwt, device_mid):
+    """读取套餐余额（只读，尽力而为；失败返回 None 不影响领取）。"""
+    url = "%s%s?app_version=%s&platform=%s" % (
+        ORIGIN, BALANCE_PATH, app_version(), client_platform())
+    headers = {"X-ZCode-App-Version": app_version(), "X-Platform": client_platform()}
+    if jwt:
+        headers["Authorization"] = "Bearer %s" % jwt
+    if device_mid:
+        headers["X-Device-Mid"] = device_mid
+    try:
+        response = request("GET", url, headers=headers, timeout=15, retries=1)
+    except Exception:
+        return None
+    if response.status_code != 200:
+        return None
+    payload = json_of(response)
+    code = _payload_code(payload)
+    if code not in (0, None):
+        return None
+    return parse_balance(payload)
+
+
+def balance_text(info):
+    if not isinstance(info, dict):
+        return ""
+    if info.get("enterprise"):
+        return "余额：企业版（按 token 计量）"
+    remaining = info.get("remaining") or 0
+    try:
+        if float(remaining).is_integer():
+            value = "%d" % int(remaining)
+        else:
+            value = "%.2f" % float(remaining)
+    except (TypeError, ValueError):
+        value = str(remaining)
+    plans = info.get("plans") or []
+    suffix = "（%s）" % "、".join(plans) if plans else ""
+    return "余额：%s%s" % (value, suffix)
+
 def _best_plan(plans):
     best = None
     for plan in plans:
@@ -1306,6 +1399,9 @@ def do_claim(account):
     bind_note = maybe_bind_invite_code(account, summary)
     if bind_note:
         message += bind_note
+    balance_note = balance_text(query_balance(account["jwt"], account["device_mid"]))
+    if balance_note:
+        message = "%s；%s" % (message, balance_note)
     return success, message
 
 

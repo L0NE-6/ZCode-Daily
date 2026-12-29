@@ -178,17 +178,18 @@ class MarketingProtocolTests(unittest.TestCase):
                 mock.patch.object(module, "query_incentive_summary", return_value={"ok": False, "active": False, "tasks": [], "rewards": [], "bound": False, "error": "test"}), \
                 mock.patch.object(module, "query_billing_plans", return_value=billing) as billing_query, \
                 mock.patch.object(module, "query_marketing_plans", return_value=marketing) as marketing_query, \
+                mock.patch.object(module, "query_balance", return_value=None), \
                 mock.patch.object(module, "claim", side_effect=fake_claim), \
                 mock.patch.object(module, "confirm_marketing_claim", return_value=confirm_result) as confirm_query, \
                 mock.patch.object(module, "recheck_marketing_claim", return_value=recheck_note):
             result = module.do_claim(account())
         return result, claim_calls, billing_query, marketing_query, confirm_query
 
-    def test_default_version_is_3_18_0_and_override_is_kept(self):
+    def test_default_version_is_4_2_0_and_override_is_kept(self):
         for module in (CN, INTL):
             with self.subTest(region=module.REGION), \
                     mock.patch.dict(module.os.environ, {"ZCODE_APP_VERSION": ""}, clear=True):
-                self.assertEqual(module.app_version(), "3.18.0")
+                self.assertEqual(module.app_version(), "4.2.0")
             with mock.patch.dict(module.os.environ, {"ZCODE_APP_VERSION": "3.17.1"}, clear=True):
                 self.assertEqual(module.app_version(), "3.17.1")
 
